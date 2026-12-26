@@ -12,16 +12,18 @@ a.z{background:var(--blue);color:#fff;border:0;border-radius:20px}
 #search{top:56px;left:8px}#search input{font:inherit;border:0;outline:0;width:150px;padding:0 6px}
 #side{right:6px;top:56px;flex-direction:column;background:none;border:0}#side button{min-width:58px}
 #bottom{bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap}
-#info{left:8px;top:110px;flex-direction:column;max-width:250px;white-space:pre-line}
+#info{bottom:74px;left:50%;transform:translateX(-50%);width:min(420px,94vw);flex-direction:column;gap:2px;padding:10px 40px 10px 14px;border-left:4px solid #e8590c;box-shadow:0 4px 16px #0002}
+#text{white-space:pre-line}#text .tag{display:inline-block;background:#e8590c;color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;margin-right:8px}
+#text strong{display:block;font-size:16px;margin-top:4px}#text small{color:#777}#x{position:absolute;right:4px;top:4px;border:0;padding:4px 8px}#mk{position:absolute;right:8px;bottom:8px;padding:3px 10px;font-size:12px}
 #toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:#333;color:#fff;border-radius:20px;padding:6px 14px;font-size:13px}
-#tags{bottom:70px;left:50%;transform:translateX(-50%);flex-direction:column;max-height:50vh;overflow:auto}
+#tags{left:8px;top:56px;width:250px;flex-direction:column;max-height:70vh;overflow:auto;padding:12px;z-index:5}
 #modal{position:fixed;inset:0;background:#000a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:9}
 #code{background:#fff;padding:14px}video{max-width:92vw;max-height:70vh}
 </style></head><body>
 <header><b id="title">Đang tải…</b><a class="z" id="zalo" target="_blank" rel="noopener" hidden>Zalo</a></header>
 <div class="box" id="search"><input id="q" inputmode="numeric"><button class="on" id="find">Tìm</button><button id="scan">📷 Quét tem</button></div>
 <div class="box" id="side"></div>
-<div class="box" id="info" hidden><span id="text"></span><button id="mk">Mã QR tấm này</button></div>
+<div class="box" id="info" hidden><button id="x" aria-label="Đóng">✕</button><span id="text"></span><button id="mk">Mã QR</button></div>
 <div class="box" id="tags" hidden></div>
 <div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood">Vân gỗ</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button></div>
 <div id="toast" hidden>Chạm vào tấm để ẩn · bấm lại nút để thôi</div>
@@ -61,6 +63,7 @@ function build(d){
   const tex=d.mats.map(m=>{if(!m.t)return null;const t=loader.load(m.t,draw);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t});
   const all=new THREE.Box3();
   for(const p of d.parts){
+    p.mat=p.g.map(q=>d.mats[q.m].n).find(Boolean);
     const g=new THREE.Group();g.userData=p;scene.add(g);parts.push(g);
     p.meshes=p.g.map(q=>{
       const geo=new THREE.BufferGeometry();
@@ -68,9 +71,14 @@ function build(d){
       geo.setAttribute('uv',new THREE.Float32BufferAttribute(q.u,2));
       const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
       m.userData={color:d.mats[q.m].c,tex:tex[q.m],band:q.b};g.add(m);
-      g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,20),new THREE.LineBasicMaterial({color:0x333333})));
+      const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,20),new THREE.LineBasicMaterial({color:0x333333}));g.add(e);
+      if(q.t)for(const o of [m,e]){o.userData.t=q.t;tagged.push(o)}
       all.expandByObject(m);return m;
     });
+    for(const [t,pts] of Object.entries(p.l||{})){
+      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+      const e=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x222222}));e.userData.t=t;tagged.push(e);g.add(e);
+    }
   }
   const mid=all.getCenter(new THREE.Vector3());
   for(const g of parts){
@@ -83,19 +91,30 @@ function build(d){
     p.lab.position.copy(c).addScaledVector(n,p.size[2]/2+1);g.add(p.lab);
   }
   $('q').placeholder=`Tìm tấm số… (${parts.length} tấm)`;
-  for(const t of [...new Set(d.parts.map(p=>p.tag))]){
-    const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=true;
-    i.onchange=()=>{parts.forEach(g=>{if(g.userData.tag===t)g.visible=i.checked});draw()};
-    l.append(i,' '+t);$('tags').append(l);
-  }
+  tagList(d);
   paint();view([-1,.6,1.2]);
   const t=location.hash.match(/tam=(\d+)/);if(t)find(+t[1]);
+}
+// các phần gắn tag (cả tag của tấm lẫn nhóm con bên trong)
+const off=new Set(),tagged=[];
+function applyTags(){for(const o of tagged)o.visible=!off.has(o.userData.t);for(const g of parts)if(g.userData.tag)g.visible=!off.has(g.userData.tag);draw()}
+function tagList(d){
+  const names=[...new Set(d.parts.flatMap(p=>[p.tag,...p.g.map(q=>q.t),...Object.keys(p.l||{})]).filter(Boolean))].sort();
+  const head=document.createElement('b');head.textContent='Ẩn / hiện phần (tag)';$('tags').append(head);
+  const boxes=[],all=on=>{boxes.forEach(i=>{i.checked=on;on?off.delete(i.value):off.add(i.value)});applyTags()};
+  for(const [t,on] of [['Hiện hết',true],['Ẩn hết',false]]){const b=document.createElement('button');b.textContent=t;b.onclick=()=>all(on);$('tags').append(b)}
+  for(const t of names){
+    const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=true;i.value=t;boxes.push(i);
+    i.onchange=()=>{i.checked?off.delete(t):off.add(t);applyTags()};l.append(i,' '+t);$('tags').append(l);
+  }
+  if(!names.length)$('tags').append('Mô hình không có tag nào.');
+  $('tags').reset=()=>all(true);
 }
 function paint(){
   for(const g of parts)for(const m of g.userData.meshes){
     const a=m.material,u=m.userData,sel=g===picked,band=S.band&&u.band;
     a.map=S.wood&&!band&&!sel?u.tex:null;
-    a.color.set(sel?'#ffcd00':band?'#a7629c':S.wood?(u.tex?'#ffffff':u.color):'#b9b9b9');
+    a.color.set(sel?'#3b8cf5':band?u.band.c:S.wood?(u.tex?'#ffffff':u.color):'#b9b9b9');
     a.transparent=S.xray&&!sel;a.opacity=a.transparent?.15:1;a.depthWrite=!a.transparent;a.needsUpdate=true;
   }
   for(const g of parts)g.userData.lab.visible=S.label;
@@ -111,19 +130,23 @@ function view(dir){
 }
 function select(g){
   picked=g;paint();$('info').hidden=!g;
-  if(g){const p=g.userData;$('text').textContent=`Tấm số ${p.num}\n${p.name}\n${p.size.join(' × ')} mm`}
+  $('mk').hidden=!g;
+  if(g){
+    const p=g.userData,el=(t,s,c)=>{const e=document.createElement(t);e.textContent=s;if(c)e.className=c;return e};
+    $('text').replaceChildren(el('span',`Tấm ${p.num}`,'tag'),p.name,el('strong',`${p.size[0]} × ${p.size[1]} mm · dày ${p.size[2]}`),el('small',p.mat||''));
+  }
 }
 const hidden=()=>parts.filter(g=>!g.visible).length;
 function count(){const n=hidden();$('eye').textContent=n?`👁 ${n}`:'👁';draw()}
 function find(n){
   const g=parts.find(g=>g.userData.num===n);
-  if(!g){$('info').hidden=false;$('text').textContent=`Không có tấm số ${n}.`;return}
+  if(!g){$('info').hidden=false;$('mk').hidden=true;$('text').textContent=`Không có tấm số ${n}.`;return}
   g.visible=true;count();select(g);
 }
 function side(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('side').append(b)}
 [['3D',[-1,.6,1.2]],['Trước',[0,0,1]],['Trên',[0,1,.001]],['Trái',[-1,0,0]],['Phải',[1,0,0]],['Sau',[0,0,-1]]].forEach(([t,d])=>side(t,()=>view(d)));
 side('🚫',()=>{hiding=!hiding;toggle('hide',hiding);$('toast').hidden=!hiding},'hide');
-side('👁',()=>{parts.forEach(g=>g.visible=true);document.querySelectorAll('#tags input').forEach(i=>i.checked=true);count()},'eye');
+side('👁',()=>{parts.forEach(g=>g.visible=true);$('tags').reset&&$('tags').reset();count()},'eye');
 side('Dán cạnh',()=>{S.band=!S.band;toggle('band',S.band);paint()},'band');toggle('band',true);
 for(const k of ['wood','xray','label'])$(k).onclick=()=>{S[k]=!S[k];toggle(k,S[k]);paint()};
 $('pan').onclick=()=>{const on=!$('pan').classList.contains('on');toggle('pan',on);
@@ -135,31 +158,50 @@ gl.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
 gl.domElement.addEventListener('pointerup',e=>{
   if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
   const ray=new THREE.Raycaster();ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
-  const hit=ray.intersectObjects(parts.filter(g=>g.visible).flatMap(g=>g.userData.meshes))[0];
+  const hit=ray.intersectObjects(parts.filter(g=>g.visible).flatMap(g=>g.userData.meshes).filter(m=>m.visible))[0];
   const g=hit?hit.object.parent:null;
   if(hiding){if(g){g.visible=false;select(null);count()}}else select(g);
 });
 let stream;
 const close=()=>{$('modal').hidden=true;stream&&stream.getTracks().forEach(t=>t.stop());stream=null};
 $('close').onclick=close;
+$('x').onclick=()=>select(null);
 $('mk').onclick=()=>{
   $('code').textContent='';$('code').hidden=false;$('cam').hidden=true;$('modal').hidden=false;
   new QRCode($('code'),{text:location.href.split('#')[0]+'#tam='+picked.userData.num,width:220,height:220});
 };
 $('scan').onclick=async()=>{
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
-  catch(e){$('info').hidden=false;$('text').textContent='Không mở được camera.';return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}})}
+  catch(e){$('info').hidden=false;$('mk').hidden=true;$('text').textContent='Không mở được camera.';return}
   const v=$('cam'),c=document.createElement('canvas'),x=c.getContext('2d');
   $('code').hidden=true;v.hidden=false;$('modal').hidden=false;v.srcObject=stream;await v.play();
-  (function tick(){
+  // bộ đọc của máy (nếu có) bắt tem nhỏ tốt hơn jsQR
+  const native='BarcodeDetector' in window?new BarcodeDetector():null;
+  let turn=0;
+  (async function tick(){
     if(!stream)return;
-    if(v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,0,0);
-      const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
-      const n=r&&(r.data.match(/tam=(\d+)/)||r.data.match(/^\s*(\d+)\s*$/));
-      if(n){close();find(+n[1]);return}}
+    if(v.videoWidth){
+      let text=null;
+      if(native){try{const f=await native.detect(v);text=f[0]&&f[0].rawValue}catch(e){}}
+      if(!text){
+        // xen kẽ cả khung hình và phần giữa phóng to cho tem nhỏ
+        const z=turn++%2?.5:1,w=v.videoWidth*z,h=v.videoHeight*z;
+        c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,(v.videoWidth-w)/2,(v.videoHeight-h)/2,w,h,0,0,c.width,c.height);
+        const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);text=r&&r.data;
+      }
+      if(text){close();scanned(text);return}
+    }
     requestAnimationFrame(tick);
   })();
 };
+// tem của phần mềm khác: thử số, rồi tên tấm; không khớp thì hiện nội dung đọc được
+function scanned(text){
+  const m=text.match(/tam=(\d+)/)||text.match(/^\s*_*(\d+)\s*(?:\.|$)/);
+  if(m)return find(+m[1]);
+  const hit=parts.filter(g=>text.includes(g.userData.name)).sort((a,b)=>b.userData.name.length-a.userData.name.length)[0];
+  if(hit)return find(hit.userData.num);
+  $('info').hidden=false;$('mk').hidden=true;$('text').textContent=`Đọc được mã nhưng chưa khớp tấm nào:\n${text.slice(0,200)}`;
+}
 const id=new URLSearchParams(location.search).get('m');
 fetch(id&&/^[\w-]+$/.test(id)?`m/${id}.json`:'model.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(build)
   .catch(()=>$('title').textContent='Không tải được mẫu này. Hãy gửi lại từ SketchUp.');
