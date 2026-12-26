@@ -46,7 +46,7 @@ const orbit=new THREE.OrbitControls(cam,gl.domElement);
 const draw=()=>gl.render(scene,cam);
 const size=()=>{gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();draw()};
 addEventListener('resize',size);orbit.addEventListener('change',draw);size();
-let parts=[],picked=null,hiding=false;
+let parts=[],picked=null,hiding=false,HOME=[-1,.6,1.2],FRONT=[0,0,1];
 const S={wood:false,xray:false,label:true,band:true};
 const toggle=(id,on)=>$(id).classList.toggle('on',on);
 
@@ -98,7 +98,11 @@ function build(d){
   }
   $('q').placeholder=`Tìm tấm số… (${parts.length} tấm)`;
   tagList(d);
-  paint();view([-1,.6,1.2]);
+  if(d.view){
+    HOME=d.view;const [x,,z]=d.view;
+    if(x||z)FRONT=Math.abs(x)>Math.abs(z)?[Math.sign(x),0,0]:[0,0,Math.sign(z)];
+  }
+  paint();view(HOME);
   const t=location.hash.match(/tam=(\d+)/);if(t)find(+t[1]);
 }
 // các phần gắn tag (cả tag của tấm lẫn nhóm con bên trong)
@@ -138,7 +142,10 @@ let anim=0;
 function focus(g){
   const box=new THREE.Box3();g.userData.meshes.forEach(m=>box.expandByObject(m));
   const c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2;
-  const d=Math.max(350,r/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect)*1.15);
+  const fit=x=>x/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+  const all=new THREE.Box3();parts.forEach(o=>o.visible&&o.userData.meshes.forEach(m=>all.expandByObject(m)));
+  const near=Math.max(350,fit(r)*1.15),far=Math.max(near,fit(all.getSize(new THREE.Vector3()).length()/2));
+  const d=near+(far-near)*LEVELS[level][1];
   const t0=orbit.target.clone(),p0=cam.position.clone(),p1=c.clone().addScaledVector(p0.clone().sub(t0).normalize(),d);
   const my=++anim,start=performance.now();
   (function step(now){
@@ -171,17 +178,23 @@ function find(n){
   $('q').blur();scrollTo(0,0);
   if(!S.xray){S.xray=autoXray=true;toggle('xray',true)}
   g.visible=true;count();select(g);lift();
-  if(zoomOn)focus(g);
+  if(level)focus(g);
 }
 const EYE='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:middle"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
 function side(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('side').append(b)}
-[['3D',[-1,.6,1.2]],['Trước',[0,0,1]],['Trên',[0,1,.001]],['Trái',[-1,0,0]],['Phải',[1,0,0]],['Sau',[0,0,-1]]].forEach(([t,d])=>side(t,()=>view(d)));
+// Trước / Sau / Trái / Phải tính theo mặt đang nhìn lúc gửi
+const DIRS={'3D':()=>HOME,'Trước':()=>FRONT,'Trên':()=>[FRONT[0]*.001,1,FRONT[2]*.001],
+  'Trái':()=>[-FRONT[2],0,FRONT[0]],'Phải':()=>[FRONT[2],0,-FRONT[0]],'Sau':()=>[-FRONT[0],0,-FRONT[2]]};
+for(const [t,d] of Object.entries(DIRS))side(t,()=>view(d()));
 side('',()=>{hiding=!hiding;toggle('hide',hiding);$('toast').hidden=!hiding},'hide');
 side('',()=>{parts.forEach(g=>g.visible=true);$('tags').reset&&$('tags').reset();count()},'eye');
 $('hide').innerHTML=EYE+'<path d="M3 3l18 18"/></svg>';$('hide').title='Ẩn tấm';$('eye').innerHTML=EYE+'</svg>';$('eye').title='Hiện lại';
-let zoomOn=true;try{zoomOn=localStorage.getItem('zoom')!=='0'}catch(e){}
-side('🔍 Zoom',()=>{zoomOn=!zoomOn;toggle('zoom',zoomOn);try{localStorage.setItem('zoom',zoomOn?'1':'0')}catch(e){}
-  if(picked)zoomOn?focus(picked):view([-1,.6,1.2])},'zoom');toggle('zoom',zoomOn);
+// mức zoom: 0 tắt, 1 xa, 2 vừa, 3 gần (số là phần khoảng cách toàn cảnh còn giữ lại)
+const LEVELS=[['Tắt',0],['Xa',.7],['Vừa',.45],['Gần',.15]];
+let level=2;try{const v=localStorage.getItem('zoomLevel');if(v!==null&&LEVELS[v])level=+v}catch(e){}
+const zoomText=()=>{$('zoom').textContent='🔍 '+LEVELS[level][0];toggle('zoom',level>0)};
+side('',()=>{level=(level+1)%4;zoomText();try{localStorage.setItem('zoomLevel',level)}catch(e){}
+  if(picked)level?focus(picked):view(HOME)},'zoom');zoomText();
 side('Dán cạnh',()=>{S.band=!S.band;toggle('band',S.band);paint()},'band');toggle('band',true);
 for(const k of ['wood','xray','label'])$(k).onclick=()=>{S[k]=!S[k];toggle(k,S[k]);paint()};
 $('pan').onclick=()=>{const on=!$('pan').classList.contains('on');toggle('pan',on);
