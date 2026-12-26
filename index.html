@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Xem tủ 3D</title><style>
 :root{--w:#6f4423;--blue:#0a68ff;--line:#e3ded6}*{box-sizing:border-box}[hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:#eff0f2;font:14px "Segoe UI",system-ui,sans-serif;color:#222}
@@ -9,7 +9,7 @@ button,a.z{font:inherit;border:1px solid var(--line);background:#fff;border-radi
 button.on{background:var(--w);border-color:var(--w);color:#fff}
 a.z{background:var(--blue);color:#fff;border:0;border-radius:20px}
 .box{position:fixed;background:#fff;border:1px solid var(--line);border-radius:12px;padding:5px;display:flex;gap:6px}
-#search{top:56px;left:8px}#search input{font:inherit;border:0;outline:0;width:150px;padding:0 6px}
+#search{top:56px;left:8px}#search input{font:16px sans-serif;border:0;outline:0;width:150px;padding:0 6px}
 #side{right:6px;bottom:72px;flex-direction:column;background:none;border:0}#side button{min-width:58px}
 #bottom{bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap}
 #info{bottom:74px;left:50%;transform:translateX(-50%);width:min(420px,94vw);flex-direction:column;gap:2px;padding:10px 40px 10px 14px;border-left:4px solid #e8590c;box-shadow:0 4px 16px #0002}
@@ -18,6 +18,7 @@ a.z{background:var(--blue);color:#fff;border:0;border-radius:20px}
 #toast{pointer-events:none;white-space:nowrap;position:fixed;top:106px;left:50%;transform:translateX(-50%);background:#333;color:#fff;border-radius:20px;padding:6px 14px;font-size:13px}
 #tags{left:8px;top:56px;width:250px;flex-direction:column;max-height:70vh;overflow:auto;padding:12px;z-index:5}
 #modal{position:fixed;inset:0;background:#000a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:9}
+#hit{max-width:92vw;max-height:52vh;border-radius:12px}
 video{width:min(92vw,560px);height:52vh;object-fit:cover;background:#000;border-radius:12px}
 #msg{color:#fff;margin:0 16px;text-align:center}.shot{background:#ffcd00;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer}
 
@@ -30,7 +31,7 @@ video{width:min(92vw,560px);height:52vh;object-fit:cover;background:#000;border-
 <div class="box" id="tags" hidden></div>
 <div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood">Vân gỗ</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button></div>
 <div id="toast" hidden>Chạm vào tấm để ẩn · bấm lại nút để thôi</div>
-<div id="modal" hidden><video id="cam" playsinline muted autoplay></video><p id="msg"></p>
+<div id="modal" hidden><video id="cam" playsinline muted autoplay></video><canvas id="hit" hidden></canvas><p id="msg"></p>
 <label class="shot">📸 Chụp ảnh tem<input id="shot" type="file" accept="image/*" capture="environment" hidden></label><button id="close">Đóng</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
@@ -118,8 +119,8 @@ function paint(){
   for(const g of parts)for(const m of g.userData.meshes){
     const a=m.material,u=m.userData,sel=g===picked,band=S.band&&u.band;
     a.map=S.wood&&!band&&!sel?u.tex:null;
-    a.color.set(sel?'#ffcd00':band?u.band.c:S.wood?(u.tex?'#ffffff':u.color):'#b9b9b9');
-    a.transparent=S.xray&&!sel;a.opacity=a.transparent?.15:1;a.depthWrite=!a.transparent;a.needsUpdate=true;
+    a.color.set(sel?'#ffcd00':band?u.band.c:S.wood?(u.tex?'#ffffff':u.color):S.xray?'#5fe3ea':'#b9b9b9');
+    a.transparent=S.xray&&!sel;a.opacity=a.transparent?.17:1;a.depthWrite=!a.transparent;a.needsUpdate=true;
   }
   for(const g of parts)g.userData.lab.visible=S.label;
   draw();
@@ -141,9 +142,12 @@ function select(g){
 }
 const hidden=()=>parts.filter(g=>!g.visible).length;
 function count(){const n=hidden();$('eye').textContent=n?`👁 ${n}`:'👁';draw()}
+let autoXray=false;
 function find(n){
   const g=parts.find(g=>g.userData.num===n);
   if(!g){$('info').hidden=false;$('text').textContent=`Không có tấm số ${n}.`;return}
+  $('q').blur();scrollTo(0,0);
+  if(!S.xray){S.xray=autoXray=true;toggle('xray',true)}
   g.visible=true;count();select(g);
 }
 function side(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('side').append(b)}
@@ -169,23 +173,38 @@ let stream,run=0;
 const stop=()=>{run++;stream&&stream.getTracks().forEach(t=>t.stop());stream=null;$('cam').srcObject=null};
 const close=()=>{$('modal').hidden=true;stop()};
 $('close').onclick=close;
-$('x').onclick=()=>select(null);
+$('x').onclick=()=>{if(autoXray){S.xray=autoXray=false;toggle('xray',false)}select(null)};
 const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
 // cắt phần giữa (z) của ảnh, thu về tối đa w px rồi đọc mã: jsQR trước, ZXing cho các loại mã khác
 function read(src,sw,sh,z,w){
   const k=Math.min(1,w/(sw*z));canvas.width=Math.round(sw*z*k);canvas.height=Math.round(sh*z*k);
   ctx.drawImage(src,sw*(1-z)/2,sh*(1-z)/2,sw*z,sh*z,0,0,canvas.width,canvas.height);
   const q=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
-  if(q&&q.data)return q.data;
+  const back=p=>({x:sw*(1-z)/2+p.x*sw*z/canvas.width,y:sh*(1-z)/2+p.y*sh*z/canvas.height});
+  if(q&&q.data){const l=q.location;return {text:q.data,pts:[l.topLeftCorner,l.topRightCorner,l.bottomRightCorner,l.bottomLeftCorner].map(back)}}
   try{
     const bmp=new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
-    return new ZXing.MultiFormatReader().decode(bmp,new Map([[ZXing.DecodeHintType.TRY_HARDER,true]])).getText();
+    const r=new ZXing.MultiFormatReader().decode(bmp,new Map([[ZXing.DecodeHintType.TRY_HARDER,true]]));
+    return {text:r.getText(),pts:r.getResultPoints().map(p=>back({x:p.getX(),y:p.getY()}))};
   }catch(e){return null}
 }
-const done=text=>{close();scanned(text)};
+// dừng hình, khoanh ô vàng quanh tem, rồi mới mở tấm
+function done(hit,src,sw,sh){
+  const view=$('hit'),x=view.getContext('2d'),k=Math.min(1,900/sw),my=++run;
+  view.width=sw*k;view.height=sh*k;x.drawImage(src,0,0,view.width,view.height);
+  const xs=hit.pts.map(p=>p.x*k),ys=hit.pts.map(p=>p.y*k),x0=Math.min(...xs),y0=Math.min(...ys);
+  const side=Math.max(Math.max(...xs)-x0,Math.max(...ys)-y0),m=side*.15+6;
+  x.strokeStyle='#ffcd00';x.lineWidth=Math.max(4,view.width/120);x.lineJoin='round';
+  // giữ ô nằm trong ảnh khi tem chiếm gần hết khung
+  const e=x.lineWidth/2,l=Math.max(e,x0-m),t=Math.max(e,y0-m);
+  x.strokeRect(l,t,Math.min(view.width-e,Math.max(...xs)+m)-l,Math.min(view.height-e,Math.max(...ys)+m)-t);
+  $('cam').hidden=true;view.hidden=false;$('msg').textContent='Đã nhận tem';
+  stream&&stream.getTracks().forEach(t=>t.stop());stream=null;
+  setTimeout(()=>{if(my!==run)return;close();scanned(hit.text)},1100);
+}
 $('scan').onclick=async()=>{
   stop();const my=run,v=$('cam');
-  $('modal').hidden=false;v.hidden=false;$('msg').textContent='Đang mở camera…';
+  $('modal').hidden=false;v.hidden=false;$('hit').hidden=true;$('msg').textContent='Đang mở camera…';
   const fail=()=>{if(my!==run)return;stop();v.hidden=true;$('msg').textContent='Trình duyệt này không mở được camera trực tiếp. Bấm “Chụp ảnh tem”, hoặc mở link bằng Safari / Chrome.'};
   try{
     const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
@@ -198,8 +217,8 @@ $('scan').onclick=async()=>{
     if(my!==run)return;
     if(v.videoWidth){
       $('msg').textContent='Đưa mã trên tem vào giữa khung. Không bắt được thì bấm “Chụp ảnh tem”.';
-      const text=read(v,v.videoWidth,v.videoHeight,[1,.6,.35][turn++%3],1000);
-      if(text)return done(text);
+      const hit=read(v,v.videoWidth,v.videoHeight,[1,.6,.35][turn++%3],1000);
+      if(hit)return done(hit,v,v.videoWidth,v.videoHeight);
     }
     setTimeout(tick,150);
   })();
@@ -207,12 +226,12 @@ $('scan').onclick=async()=>{
 // ảnh chụp bằng camera của máy: chạy được cả trong trình duyệt của Zalo
 $('shot').onchange=e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
-  stop();$('cam').hidden=true;$('msg').textContent='Đang đọc ảnh…';
+  stop();$('cam').hidden=true;$('hit').hidden=true;$('msg').textContent='Đang đọc ảnh…';
   const img=new Image();
   img.onload=()=>setTimeout(()=>{
     for(const w of [1200,2000,800])for(const z of [1,.6,.35]){
-      const text=read(img,img.naturalWidth,img.naturalHeight,z,w);
-      if(text){URL.revokeObjectURL(img.src);return done(text)}
+      const hit=read(img,img.naturalWidth,img.naturalHeight,z,w);
+      if(hit){done(hit,img,img.naturalWidth,img.naturalHeight);return URL.revokeObjectURL(img.src)}
     }
     $('msg').textContent='Ảnh chưa đọc được mã. Chụp lại gần hơn, đủ sáng và rõ nét.';
   },50);
