@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xem tủ 3D</title>
+<style>
+:root{--bg:#e9ebe6;--panel:#fff;--ink:#1d2b33;--line:#b9c0ba;--mark:#1456c4}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px "Segoe UI",system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+.bar{position:fixed;display:flex;flex-wrap:wrap;gap:6px}
+#top{top:8px;left:8px;right:8px}#views{bottom:8px;left:8px;right:8px;justify-content:center}
+button,input,label.file{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:8px 11px;cursor:pointer}
+button.on{background:var(--mark);border-color:var(--mark);color:#fff}
+input[type=search]{width:130px;cursor:text}
+#info{position:fixed;left:8px;top:104px;max-width:260px;background:var(--panel);border-left:4px solid var(--mark);padding:8px 12px;white-space:pre-line}
+#info:empty{display:none}
+#qr{position:fixed;inset:0;background:#0008;display:none;place-content:center;justify-items:center;gap:10px}
+#qr div{background:#fff;padding:16px}
+</style></head><body>
+<div class="bar" id="top">
+  <label class="file">Mở file .glb<input type="file" id="file" accept=".glb" hidden></label>
+  <input type="search" id="q" placeholder="Số tấm">
+  <button id="find">Tìm</button><button id="hide">Ẩn tấm</button><button id="show">Hiện lại</button>
+  <button id="xray">Xuyên thấu</button><button id="mk">Mã QR</button>
+</div>
+<div id="info">Đang tải model.glb…</div>
+<div class="bar" id="views"></div>
+<div id="qr"><div id="code"></div><button>Đóng</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,2000);
+const gl=new THREE.WebGLRenderer({antialias:true,alpha:true});
+gl.outputEncoding=THREE.sRGBEncoding;gl.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(gl.domElement);
+const orbit=new THREE.OrbitControls(cam,gl.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x777777,1.1));
+const draw=()=>gl.render(scene,cam);
+function size(){gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();draw()}
+addEventListener('resize',size);orbit.addEventListener('change',draw);size();
+
+let model,boards=[],picked=null,hiding=false,xray=false;
+const num=b=>b.userData.num;
+function load(url){
+  new THREE.GLTFLoader().load(url,g=>{
+    if(model)scene.remove(model);
+    model=g.scene;boards=[];picked=null;scene.add(model);
+    model.traverse(o=>{
+      const n=o.userData.name||o.name;
+      if(/sheet-\d+/i.test(n))o.visible=false;          // bỏ các tấm nesting
+      const m=n.match(/^_+(\d+)[._ ]/);
+      if(m){o.userData.num=+m[1];o.userData.label=n.replace(/^_+\d+[._ ]+/,'');boards.push(o)}
+      if(o.isMesh){
+        o.material=[].concat(o.material).map(x=>{const c=x.clone();c.side=THREE.DoubleSide;return c});
+        o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,25),new THREE.LineBasicMaterial({color:0x222222})));
+      }
+    });
+    view(-1,.7,1);
+    $('info').textContent=boards.length?`${boards.length} tấm có số. Chạm vào tấm để xem tên.`:'Không thấy tấm nào có số trong file này.';
+    const t=new URLSearchParams(location.hash.slice(1)).get('tam');
+    if(t){$('q').value=t;find()}
+  },undefined,()=>$('info').textContent='Chưa có model.glb cạnh trang này. Bấm “Mở file .glb” để chọn.');
+}
+function view(x,y,z){
+  if(!model)return;
+  const box=new THREE.Box3();
+  model.traverseVisible(o=>{if(o.isMesh)box.expandByObject(o)});
+  const c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2;
+  const d=r/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+  cam.position.copy(c).add(new THREE.Vector3(x,y,z).normalize().multiplyScalar(d));
+  cam.near=d/100;cam.far=d*10;cam.updateProjectionMatrix();
+  orbit.target.copy(c);orbit.update();draw();
+}
+for(const [t,v] of [['3D',[-1,.7,1]],['Trước',[0,0,1]],['Sau',[0,0,-1]],['Trái',[-1,0,0]],['Phải',[1,0,0]],['Trên',[0,1,.001]]]){
+  const b=document.createElement('button');b.textContent=t;b.onclick=()=>view(...v);$('views').append(b);
+}
+// tô màu: tấm đang chọn màu xanh, còn lại mờ khi bật Xuyên thấu
+function paint(){
+  if(!model)return;
+  model.traverse(o=>{if(!o.isMesh)return;
+    let p=o;while(p&&p!==picked)p=p.parent;
+    for(const m of o.material){
+      m.emissive&&m.emissive.set(p?0x1456c4:0);
+      m.transparent=xray&&!p;m.opacity=xray&&!p?.18:1;m.depthWrite=!(xray&&!p);m.needsUpdate=true;
+    }});
+  draw();
+}
+function select(b){
+  picked=b;paint();
+  $('info').textContent=b?`Tấm số ${num(b)}\n${b.userData.label}`:'';
+}
+function find(){
+  const hit=boards.find(b=>num(b)===+$('q').value);
+  if(!hit){$('info').textContent=`Không có tấm số ${$('q').value}.`;return}
+  hit.visible=true;select(hit);
+}
+let down;
+gl.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+gl.domElement.addEventListener('pointerup',e=>{
+  if(!model||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
+  const ray=new THREE.Raycaster();
+  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+  const shown=o=>!o||o.visible&&shown(o.parent);
+  const h=ray.intersectObject(model,true).find(i=>i.object.isMesh&&shown(i.object));
+  let b=h&&h.object;while(b&&num(b)===undefined)b=b.parent;
+  if(hiding&&b){b.visible=false;select(null)}else select(b||null);
+});
+$('find').onclick=find;
+$('q').onkeydown=e=>{if(e.key==='Enter')find()};
+$('hide').onclick=()=>{hiding=!hiding;$('hide').classList.toggle('on',hiding)};
+$('show').onclick=()=>{boards.forEach(b=>b.visible=true);draw()};
+$('xray').onclick=()=>{xray=!xray;$('xray').classList.toggle('on',xray);paint()};
+$('mk').onclick=()=>{
+  if(!/^http/.test(location.protocol)){$('info').textContent='Mã QR chỉ dùng được khi trang đã đưa lên mạng.';return}
+  $('code').textContent='';
+  new QRCode($('code'),{text:location.href.split('#')[0]+(picked?'#tam='+num(picked):''),width:220,height:220});
+  $('qr').style.display='grid';
+};
+$('qr').querySelector('button').onclick=()=>$('qr').style.display='none';
+$('file').onchange=e=>{const f=e.target.files[0];if(f)load(URL.createObjectURL(f))};
+addEventListener('hashchange',()=>{const t=location.hash.match(/tam=(\d+)/);if(t){$('q').value=t[1];find()}});
+const m=new URLSearchParams(location.search).get('m');
+load(m&&/^[\w-]+$/.test(m)?'m/'+m+'.glb':'model.glb');
+</script>
+</body></html>
