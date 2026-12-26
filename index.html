@@ -30,7 +30,7 @@ video{width:min(92vw,560px);height:52vh;object-fit:cover;background:#000;border-
 <div class="box" id="side"></div>
 <div class="box" id="info" hidden><button id="x" aria-label="Đóng">✕</button><span id="text"></span></div>
 <div class="box" id="tags" hidden></div>
-<div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood">Vân gỗ</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button></div>
+<div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood" class="on">Màu 3D</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button></div>
 <div id="toast" hidden>Chạm vào tấm để ẩn · bấm lại nút để thôi</div>
 <div id="modal" hidden><div id="live"><video id="cam" playsinline muted autoplay></video><i></i></div><canvas id="hit" hidden></canvas><p id="msg"></p>
 <label class="shot">📸 Chụp ảnh tem<input id="shot" type="file" accept="image/*" capture="environment" hidden></label><button id="close">Đóng</button></div>
@@ -44,10 +44,10 @@ const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,1,1e6);
 const gl=new THREE.WebGLRenderer({antialias:true,alpha:true});gl.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(gl.domElement);
 const orbit=new THREE.OrbitControls(cam,gl.domElement);
 const draw=()=>gl.render(scene,cam);
-const size=()=>{gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();draw()};
+const size=()=>{gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(cam.view){cam.view.fullWidth=cam.view.width=innerWidth;cam.view.fullHeight=cam.view.height=innerHeight;cam.updateProjectionMatrix()}draw()};
 addEventListener('resize',size);orbit.addEventListener('change',draw);size();
 let parts=[],picked=null,hiding=false,HOME=[-1,.6,1.2],FRONT=[0,0,1];
-const S={wood:false,xray:false,label:true,band:true};
+const S={wood:true,xray:false,label:true,band:true};
 const toggle=(id,on)=>$(id).classList.toggle('on',on);
 
 function labelMesh(p){
@@ -134,7 +134,8 @@ function view(dir){
   const box=new THREE.Box3();parts.forEach(g=>g.visible&&g.userData.meshes.forEach(m=>box.expandByObject(m)));
   if(box.isEmpty())return;
   const c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2;
-  const d=r/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+  anim++;lift();
+  const d=r*free().scale/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
   cam.position.copy(c).addScaledVector(V(dir).normalize(),d);cam.near=d/100;cam.far=d*10;cam.updateProjectionMatrix();
   orbit.target.copy(c);orbit.update();draw();
 }
@@ -142,7 +143,7 @@ let anim=0;
 function focus(g){
   const box=new THREE.Box3();g.userData.meshes.forEach(m=>box.expandByObject(m));
   const c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2;
-  const fit=x=>x/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+  const fit=x=>x*free().scale/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
   const all=new THREE.Box3();parts.forEach(o=>o.visible&&o.userData.meshes.forEach(m=>all.expandByObject(m)));
   const near=Math.max(350,fit(r)*1.15),far=Math.max(near,fit(all.getSize(new THREE.Vector3()).length()/2));
   const d=near+(far-near)*LEVELS[level][1];
@@ -155,12 +156,13 @@ function focus(g){
     if(k<1)requestAnimationFrame(step);
   })(start);
 }
-// đẩy hình lên để khung thông tin không che mô hình
-function lift(){
-  const h=$('info').hidden?0:innerHeight-$('info').getBoundingClientRect().top;
-  if(h)cam.setViewOffset(innerWidth,innerHeight,0,h/2,innerWidth,innerHeight);else cam.clearViewOffset();
-  draw();
+// vùng trống: dưới tiêu đề, trên khung thông tin (hoặc thanh công cụ)
+function free(){
+  const top=46,bottom=$('info').hidden?70:innerHeight-$('info').getBoundingClientRect().top;
+  return {top,bottom,scale:innerHeight/Math.max(120,innerHeight-top-bottom)};
 }
+// đặt tâm hình vào giữa vùng trống
+function lift(){const f=free();cam.setViewOffset(innerWidth,innerHeight,0,(f.bottom-f.top)/2,innerWidth,innerHeight);draw()}
 function select(g){
   picked=g;paint();$('info').hidden=!g;
   if(g){
@@ -178,7 +180,7 @@ function find(n){
   $('q').blur();scrollTo(0,0);
   if(!S.xray){S.xray=autoXray=true;toggle('xray',true)}
   g.visible=true;count();select(g);lift();
-  if(level)focus(g);
+  if(level)focus(g);else view(cam.position.clone().sub(orbit.target).toArray());
 }
 const EYE='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:middle"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
 function side(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('side').append(b)}
@@ -194,7 +196,7 @@ const LEVELS=[['Tắt',0],['Xa',.7],['Vừa',.45],['Gần',.15]];
 let level=2;try{const v=localStorage.getItem('zoomLevel');if(v!==null&&LEVELS[v])level=+v}catch(e){}
 const zoomText=()=>{$('zoom').textContent='🔍 '+LEVELS[level][0];toggle('zoom',level>0)};
 side('',()=>{level=(level+1)%4;zoomText();try{localStorage.setItem('zoomLevel',level)}catch(e){}
-  if(picked)level?focus(picked):view(HOME)},'zoom');zoomText();
+  if(picked){lift();level?focus(picked):view(cam.position.clone().sub(orbit.target).toArray())}},'zoom');zoomText();
 side('Dán cạnh',()=>{S.band=!S.band;toggle('band',S.band);paint()},'band');toggle('band',true);
 for(const k of ['wood','xray','label'])$(k).onclick=()=>{S[k]=!S[k];toggle(k,S[k]);paint()};
 $('pan').onclick=()=>{const on=!$('pan').classList.contains('on');toggle('pan',on);
