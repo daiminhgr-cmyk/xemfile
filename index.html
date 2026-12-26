@@ -1,126 +1,166 @@
-<!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Xem tủ 3D</title>
-<style>
-:root{--bg:#e9ebe6;--panel:#fff;--ink:#1d2b33;--line:#b9c0ba;--mark:#1456c4}
-*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px "Segoe UI",system-ui,sans-serif}
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xem tủ 3D</title><style>
+:root{--w:#6f4423;--blue:#0a68ff;--line:#e3ded6}*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#eff0f2;font:14px "Segoe UI",system-ui,sans-serif;color:#222}
 canvas{display:block;touch-action:none}
-.bar{position:fixed;display:flex;flex-wrap:wrap;gap:6px}
-#top{top:8px;left:8px;right:8px}#views{bottom:8px;left:8px;right:8px;justify-content:center}
-button,input,label.file{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:8px 11px;cursor:pointer}
-button.on{background:var(--mark);border-color:var(--mark);color:#fff}
-input[type=search]{width:130px;cursor:text}
-#info{position:fixed;left:8px;top:104px;max-width:260px;background:var(--panel);border-left:4px solid var(--mark);padding:8px 12px;white-space:pre-line}
-#info:empty{display:none}
-#qr{position:fixed;inset:0;background:#0008;display:none;place-content:center;justify-items:center;gap:10px}
-#qr div{background:#fff;padding:16px}
+header{position:fixed;inset:0 0 auto;height:46px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 14px}
+header b{color:var(--w);font-size:16px;flex:1;white-space:nowrap;overflow:hidden}
+button,a.z{font:inherit;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 12px;cursor:pointer;color:#222;text-decoration:none}
+button.on{background:var(--w);border-color:var(--w);color:#fff}
+a.z{background:var(--blue);color:#fff;border:0;border-radius:20px}
+.box{position:fixed;background:#fff;border:1px solid var(--line);border-radius:12px;padding:5px;display:flex;gap:6px}
+#search{top:56px;left:8px}#search input{font:inherit;border:0;outline:0;width:150px;padding:0 6px}
+#side{right:6px;top:56px;flex-direction:column;background:none;border:0}#side button{min-width:58px}
+#bottom{bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap}
+#info{left:8px;top:110px;flex-direction:column;max-width:250px;white-space:pre-line}
+#toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:#333;color:#fff;border-radius:20px;padding:6px 14px;font-size:13px}
+#tags{bottom:70px;left:50%;transform:translateX(-50%);flex-direction:column;max-height:50vh;overflow:auto}
+#modal{position:fixed;inset:0;background:#000a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:9}
+#code{background:#fff;padding:14px}video{max-width:92vw;max-height:70vh}
 </style></head><body>
-<div class="bar" id="top">
-  <label class="file">Mở file .glb<input type="file" id="file" accept=".glb" hidden></label>
-  <input type="search" id="q" placeholder="Số tấm">
-  <button id="find">Tìm</button><button id="hide">Ẩn tấm</button><button id="show">Hiện lại</button>
-  <button id="xray">Xuyên thấu</button><button id="mk">Mã QR</button>
-</div>
-<div id="info">Đang tải model.glb…</div>
-<div class="bar" id="views"></div>
-<div id="qr"><div id="code"></div><button>Đóng</button></div>
+<header><b id="title">Đang tải…</b><a class="z" id="zalo" target="_blank" rel="noopener" hidden>Zalo</a></header>
+<div class="box" id="search"><input id="q" inputmode="numeric"><button class="on" id="find">Tìm</button><button id="scan">📷 Quét tem</button></div>
+<div class="box" id="side"></div>
+<div class="box" id="info" hidden><span id="text"></span><button id="mk">Mã QR tấm này</button></div>
+<div class="box" id="tags" hidden></div>
+<div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood">Vân gỗ</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button></div>
+<div id="toast" hidden>Chạm vào tấm để ẩn · bấm lại nút để thôi</div>
+<div id="modal" hidden><div id="code"></div><video id="cam" playsinline hidden></video><button id="close">Đóng</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
-const $=id=>document.getElementById(id);
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,.01,2000);
-const gl=new THREE.WebGLRenderer({antialias:true,alpha:true});
-gl.outputEncoding=THREE.sRGBEncoding;gl.setPixelRatio(Math.min(devicePixelRatio,2));
-document.body.prepend(gl.domElement);
+const $=id=>document.getElementById(id),V=a=>new THREE.Vector3(...a);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,1,1e6);
+const gl=new THREE.WebGLRenderer({antialias:true,alpha:true});gl.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(gl.domElement);
 const orbit=new THREE.OrbitControls(cam,gl.domElement);
-scene.add(new THREE.HemisphereLight(0xffffff,0x777777,1.1));
 const draw=()=>gl.render(scene,cam);
-function size(){gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();draw()}
+const size=()=>{gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();draw()};
 addEventListener('resize',size);orbit.addEventListener('change',draw);size();
+let parts=[],picked=null,hiding=false;
+const S={wood:false,xray:false,label:true,band:true};
+const toggle=(id,on)=>$(id).classList.toggle('on',on);
 
-let model,boards=[],picked=null,hiding=false,xray=false;
-const num=b=>b.userData.num;
-function load(url){
-  new THREE.GLTFLoader().load(url,g=>{
-    if(model)scene.remove(model);
-    model=g.scene;boards=[];picked=null;scene.add(model);
-    model.traverse(o=>{
-      const n=o.userData.name||o.name;
-      if(/sheet-\d+/i.test(n))o.visible=false;          // bỏ các tấm nesting
-      const m=n.match(/^_+(\d+)[._ ]/);
-      if(m){o.userData.num=+m[1];o.userData.label=n.replace(/^_+\d+[._ ]+/,'');boards.push(o)}
-      if(o.isMesh){
-        o.material=[].concat(o.material).map(x=>{const c=x.clone();c.side=THREE.DoubleSide;return c});
-        o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,25),new THREE.LineBasicMaterial({color:0x222222})));
-      }
+function labelMesh(p){
+  const [L,W,T]=p.size,H=1024,h=Math.max(128,Math.min(1024,Math.round(H*W/L)));
+  const c=document.createElement('canvas');c.width=H;c.height=h;
+  const x=c.getContext('2d'),f=Math.min(h*.24,80);x.textBaseline='middle';x.fillStyle=x.strokeStyle='#111';x.lineWidth=4;
+  const s=f*1.5,dx=H*.1+s/2;x.save();x.translate(dx,h/2);x.rotate(Math.PI/4);x.fillStyle='#fff';x.fillRect(-s/2,-s/2,s,s);x.strokeRect(-s/2,-s/2,s,s);x.restore();
+  x.textAlign='center';x.font=`bold ${f}px sans-serif`;x.fillText(p.num||'',dx,h/2);
+  x.textAlign='left';const tx=dx+s,max=H*.92-tx;x.fillText(p.name,tx,h/2-f*.55,max);
+  x.font=`${f*.6}px sans-serif`;x.fillText(`${L} × ${W} · ${T}mm`,tx,h/2+f*.65,max);
+  x.beginPath();x.moveTo(tx,h/2+4);x.lineTo(H*.93,h/2+4);x.lineTo(H*.9,h/2-12);x.moveTo(H*.93,h/2+4);x.lineTo(H*.9,h/2+20);x.stroke();
+  const tex=new THREE.CanvasTexture(c);tex.anisotropy=8;
+  return new THREE.Mesh(new THREE.PlaneGeometry(L,L*h/H),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
+}
+function build(d){
+  $('title').textContent=d.title;
+  if(d.zalo){$('zalo').href='https://zalo.me/'+d.zalo;$('zalo').hidden=false}
+  const loader=new THREE.TextureLoader();
+  const tex=d.mats.map(m=>{if(!m.t)return null;const t=loader.load(m.t,draw);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t});
+  const all=new THREE.Box3();
+  for(const p of d.parts){
+    const g=new THREE.Group();g.userData=p;scene.add(g);parts.push(g);
+    p.meshes=p.g.map(q=>{
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(q.p,3));
+      geo.setAttribute('uv',new THREE.Float32BufferAttribute(q.u,2));
+      const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+      m.userData={color:d.mats[q.m].c,tex:tex[q.m],band:q.b};g.add(m);
+      g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,20),new THREE.LineBasicMaterial({color:0x333333})));
+      all.expandByObject(m);return m;
     });
-    view(-1,.7,1);
-    $('info').textContent=boards.length?`${boards.length} tấm có số. Chạm vào tấm để xem tên.`:'Không thấy tấm nào có số trong file này.';
-    const t=new URLSearchParams(location.hash.slice(1)).get('tam');
-    if(t){$('q').value=t;find()}
-  },undefined,()=>$('info').textContent='Chưa có model.glb cạnh trang này. Bấm “Mở file .glb” để chọn.');
+  }
+  const mid=all.getCenter(new THREE.Vector3());
+  for(const g of parts){
+    const p=g.userData,c=V(p.c),n=V(p.n),u=V(p.u),v=V(p.v);
+    if(n.dot(c.clone().sub(mid))<0){n.negate();u.negate()}
+    // chữ đọc từ dưới lên hoặc từ trái sang phải
+    if(Math.abs(u.y)>.5?u.y<0:u.x+(-u.z)*Math.sign(n.x||1)<0){u.negate()}
+    v.crossVectors(n,u);
+    p.lab=labelMesh(p);p.lab.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u,v,n));
+    p.lab.position.copy(c).addScaledVector(n,p.size[2]/2+1);g.add(p.lab);
+  }
+  $('q').placeholder=`Tìm tấm số… (${parts.length} tấm)`;
+  for(const t of [...new Set(d.parts.map(p=>p.tag))]){
+    const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=true;
+    i.onchange=()=>{parts.forEach(g=>{if(g.userData.tag===t)g.visible=i.checked});draw()};
+    l.append(i,' '+t);$('tags').append(l);
+  }
+  paint();view([-1,.6,1.2]);
+  const t=location.hash.match(/tam=(\d+)/);if(t)find(+t[1]);
 }
-function view(x,y,z){
-  if(!model)return;
-  const box=new THREE.Box3();
-  model.traverseVisible(o=>{if(o.isMesh)box.expandByObject(o)});
-  const c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2;
-  const d=r/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
-  cam.position.copy(c).add(new THREE.Vector3(x,y,z).normalize().multiplyScalar(d));
-  cam.near=d/100;cam.far=d*10;cam.updateProjectionMatrix();
-  orbit.target.copy(c);orbit.update();draw();
-}
-for(const [t,v] of [['3D',[-1,.7,1]],['Trước',[0,0,1]],['Sau',[0,0,-1]],['Trái',[-1,0,0]],['Phải',[1,0,0]],['Trên',[0,1,.001]]]){
-  const b=document.createElement('button');b.textContent=t;b.onclick=()=>view(...v);$('views').append(b);
-}
-// tô màu: tấm đang chọn màu xanh, còn lại mờ khi bật Xuyên thấu
 function paint(){
-  if(!model)return;
-  model.traverse(o=>{if(!o.isMesh)return;
-    let p=o;while(p&&p!==picked)p=p.parent;
-    for(const m of o.material){
-      m.emissive&&m.emissive.set(p?0x1456c4:0);
-      m.transparent=xray&&!p;m.opacity=xray&&!p?.18:1;m.depthWrite=!(xray&&!p);m.needsUpdate=true;
-    }});
+  for(const g of parts)for(const m of g.userData.meshes){
+    const a=m.material,u=m.userData,sel=g===picked,band=S.band&&u.band;
+    a.map=S.wood&&!band&&!sel?u.tex:null;
+    a.color.set(sel?'#ffcd00':band?'#a7629c':S.wood?(u.tex?'#ffffff':u.color):'#b9b9b9');
+    a.transparent=S.xray&&!sel;a.opacity=a.transparent?.15:1;a.depthWrite=!a.transparent;a.needsUpdate=true;
+  }
+  for(const g of parts)g.userData.lab.visible=S.label;
   draw();
 }
-function select(b){
-  picked=b;paint();
-  $('info').textContent=b?`Tấm số ${num(b)}\n${b.userData.label}`:'';
+function view(dir){
+  const box=new THREE.Box3();parts.forEach(g=>g.visible&&g.userData.meshes.forEach(m=>box.expandByObject(m)));
+  if(box.isEmpty())return;
+  const c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2;
+  const d=r/Math.sin(cam.fov*Math.PI/360)/Math.min(1,cam.aspect);
+  cam.position.copy(c).addScaledVector(V(dir).normalize(),d);cam.near=d/100;cam.far=d*10;cam.updateProjectionMatrix();
+  orbit.target.copy(c);orbit.update();draw();
 }
-function find(){
-  const hit=boards.find(b=>num(b)===+$('q').value);
-  if(!hit){$('info').textContent=`Không có tấm số ${$('q').value}.`;return}
-  hit.visible=true;select(hit);
+function select(g){
+  picked=g;paint();$('info').hidden=!g;
+  if(g){const p=g.userData;$('text').textContent=`Tấm số ${p.num}\n${p.name}\n${p.size.join(' × ')} mm`}
 }
+const hidden=()=>parts.filter(g=>!g.visible).length;
+function count(){const n=hidden();$('eye').textContent=n?`👁 ${n}`:'👁';draw()}
+function find(n){
+  const g=parts.find(g=>g.userData.num===n);
+  if(!g){$('info').hidden=false;$('text').textContent=`Không có tấm số ${n}.`;return}
+  g.visible=true;count();select(g);
+}
+function side(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('side').append(b)}
+[['3D',[-1,.6,1.2]],['Trước',[0,0,1]],['Trên',[0,1,.001]],['Trái',[-1,0,0]],['Phải',[1,0,0]],['Sau',[0,0,-1]]].forEach(([t,d])=>side(t,()=>view(d)));
+side('🚫',()=>{hiding=!hiding;toggle('hide',hiding);$('toast').hidden=!hiding},'hide');
+side('👁',()=>{parts.forEach(g=>g.visible=true);document.querySelectorAll('#tags input').forEach(i=>i.checked=true);count()},'eye');
+side('Dán cạnh',()=>{S.band=!S.band;toggle('band',S.band);paint()},'band');toggle('band',true);
+for(const k of ['wood','xray','label'])$(k).onclick=()=>{S[k]=!S[k];toggle(k,S[k]);paint()};
+$('pan').onclick=()=>{const on=!$('pan').classList.contains('on');toggle('pan',on);
+  orbit.mouseButtons.LEFT=on?THREE.MOUSE.PAN:THREE.MOUSE.ROTATE;orbit.touches.ONE=on?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE};
+$('tagbtn').onclick=()=>$('tags').hidden=!$('tags').hidden;
+$('find').onclick=()=>find(+$('q').value);$('q').onkeydown=e=>{if(e.key==='Enter')find(+$('q').value)};
 let down;
 gl.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
 gl.domElement.addEventListener('pointerup',e=>{
-  if(!model||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
-  const ray=new THREE.Raycaster();
-  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
-  const shown=o=>!o||o.visible&&shown(o.parent);
-  const h=ray.intersectObject(model,true).find(i=>i.object.isMesh&&shown(i.object));
-  let b=h&&h.object;while(b&&num(b)===undefined)b=b.parent;
-  if(hiding&&b){b.visible=false;select(null)}else select(b||null);
+  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
+  const ray=new THREE.Raycaster();ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+  const hit=ray.intersectObjects(parts.filter(g=>g.visible).flatMap(g=>g.userData.meshes))[0];
+  const g=hit?hit.object.parent:null;
+  if(hiding){if(g){g.visible=false;select(null);count()}}else select(g);
 });
-$('find').onclick=find;
-$('q').onkeydown=e=>{if(e.key==='Enter')find()};
-$('hide').onclick=()=>{hiding=!hiding;$('hide').classList.toggle('on',hiding)};
-$('show').onclick=()=>{boards.forEach(b=>b.visible=true);draw()};
-$('xray').onclick=()=>{xray=!xray;$('xray').classList.toggle('on',xray);paint()};
+let stream;
+const close=()=>{$('modal').hidden=true;stream&&stream.getTracks().forEach(t=>t.stop());stream=null};
+$('close').onclick=close;
 $('mk').onclick=()=>{
-  if(!/^http/.test(location.protocol)){$('info').textContent='Mã QR chỉ dùng được khi trang đã đưa lên mạng.';return}
-  $('code').textContent='';
-  new QRCode($('code'),{text:location.href.split('#')[0]+(picked?'#tam='+num(picked):''),width:220,height:220});
-  $('qr').style.display='grid';
+  $('code').textContent='';$('code').hidden=false;$('cam').hidden=true;$('modal').hidden=false;
+  new QRCode($('code'),{text:location.href.split('#')[0]+'#tam='+picked.userData.num,width:220,height:220});
 };
-$('qr').querySelector('button').onclick=()=>$('qr').style.display='none';
-$('file').onchange=e=>{const f=e.target.files[0];if(f)load(URL.createObjectURL(f))};
-addEventListener('hashchange',()=>{const t=location.hash.match(/tam=(\d+)/);if(t){$('q').value=t[1];find()}});
-const m=new URLSearchParams(location.search).get('m');
-load(m&&/^[\w-]+$/.test(m)?'m/'+m+'.glb':'model.glb');
-</script>
-</body></html>
+$('scan').onclick=async()=>{
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
+  catch(e){$('info').hidden=false;$('text').textContent='Không mở được camera.';return}
+  const v=$('cam'),c=document.createElement('canvas'),x=c.getContext('2d');
+  $('code').hidden=true;v.hidden=false;$('modal').hidden=false;v.srcObject=stream;await v.play();
+  (function tick(){
+    if(!stream)return;
+    if(v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,0,0);
+      const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+      const n=r&&(r.data.match(/tam=(\d+)/)||r.data.match(/^\s*(\d+)\s*$/));
+      if(n){close();find(+n[1]);return}}
+    requestAnimationFrame(tick);
+  })();
+};
+const id=new URLSearchParams(location.search).get('m');
+fetch(id&&/^[\w-]+$/.test(id)?`m/${id}.json`:'model.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(build)
+  .catch(()=>$('title').textContent='Không tải được mẫu này. Hãy gửi lại từ SketchUp.');
+</script></body></html>
