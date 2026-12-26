@@ -10,27 +10,31 @@ button.on{background:var(--w);border-color:var(--w);color:#fff}
 a.z{background:var(--blue);color:#fff;border:0;border-radius:20px}
 .box{position:fixed;background:#fff;border:1px solid var(--line);border-radius:12px;padding:5px;display:flex;gap:6px}
 #search{top:56px;left:8px}#search input{font:inherit;border:0;outline:0;width:150px;padding:0 6px}
-#side{right:6px;top:56px;flex-direction:column;background:none;border:0}#side button{min-width:58px}
+#side{right:6px;bottom:72px;flex-direction:column;background:none;border:0}#side button{min-width:58px}
 #bottom{bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap}
 #info{bottom:74px;left:50%;transform:translateX(-50%);width:min(420px,94vw);flex-direction:column;gap:2px;padding:10px 40px 10px 14px;border-left:4px solid #e8590c;box-shadow:0 4px 16px #0002}
 #text{white-space:pre-line}#text .tag{display:inline-block;background:#e8590c;color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;margin-right:8px}
-#text strong{display:block;font-size:16px;margin-top:4px}#text small{color:#777}#x{position:absolute;right:4px;top:4px;border:0;padding:4px 8px}#mk{position:absolute;right:8px;bottom:8px;padding:3px 10px;font-size:12px}
-#toast{position:fixed;top:56px;left:50%;transform:translateX(-50%);background:#333;color:#fff;border-radius:20px;padding:6px 14px;font-size:13px}
+#text strong{display:block;font-size:16px;margin-top:4px}#text small{color:#777}#x{position:absolute;right:4px;top:4px;border:0;padding:4px 8px}
+#toast{pointer-events:none;white-space:nowrap;position:fixed;top:106px;left:50%;transform:translateX(-50%);background:#333;color:#fff;border-radius:20px;padding:6px 14px;font-size:13px}
 #tags{left:8px;top:56px;width:250px;flex-direction:column;max-height:70vh;overflow:auto;padding:12px;z-index:5}
 #modal{position:fixed;inset:0;background:#000a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;z-index:9}
-#code{background:#fff;padding:14px}video{max-width:92vw;max-height:70vh}
-</style></head><body>
+video{width:min(92vw,560px);height:52vh;object-fit:cover;background:#000;border-radius:12px}
+#msg{color:#fff;margin:0 16px;text-align:center}.shot{background:#ffcd00;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer}
+
+
+@media(max-width:700px){#info{left:8px;right:104px;width:auto;transform:none}#side button{min-width:52px;padding:5px 8px;font-size:13px}}</style></head><body>
 <header><b id="title">Đang tải…</b><a class="z" id="zalo" target="_blank" rel="noopener" hidden>Zalo</a></header>
 <div class="box" id="search"><input id="q" inputmode="numeric"><button class="on" id="find">Tìm</button><button id="scan">📷 Quét tem</button></div>
 <div class="box" id="side"></div>
-<div class="box" id="info" hidden><button id="x" aria-label="Đóng">✕</button><span id="text"></span><button id="mk">Mã QR</button></div>
+<div class="box" id="info" hidden><button id="x" aria-label="Đóng">✕</button><span id="text"></span></div>
 <div class="box" id="tags" hidden></div>
 <div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood">Vân gỗ</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button></div>
 <div id="toast" hidden>Chạm vào tấm để ẩn · bấm lại nút để thôi</div>
-<div id="modal" hidden><div id="code"></div><video id="cam" playsinline hidden></video><button id="close">Đóng</button></div>
+<div id="modal" hidden><video id="cam" playsinline muted autoplay></video><p id="msg"></p>
+<label class="shot">📸 Chụp ảnh tem<input id="shot" type="file" accept="image/*" capture="environment" hidden></label><button id="close">Đóng</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
 const $=id=>document.getElementById(id),V=a=>new THREE.Vector3(...a);
@@ -114,7 +118,7 @@ function paint(){
   for(const g of parts)for(const m of g.userData.meshes){
     const a=m.material,u=m.userData,sel=g===picked,band=S.band&&u.band;
     a.map=S.wood&&!band&&!sel?u.tex:null;
-    a.color.set(sel?'#3b8cf5':band?u.band.c:S.wood?(u.tex?'#ffffff':u.color):'#b9b9b9');
+    a.color.set(sel?'#ffcd00':band?u.band.c:S.wood?(u.tex?'#ffffff':u.color):'#b9b9b9');
     a.transparent=S.xray&&!sel;a.opacity=a.transparent?.15:1;a.depthWrite=!a.transparent;a.needsUpdate=true;
   }
   for(const g of parts)g.userData.lab.visible=S.label;
@@ -130,7 +134,6 @@ function view(dir){
 }
 function select(g){
   picked=g;paint();$('info').hidden=!g;
-  $('mk').hidden=!g;
   if(g){
     const p=g.userData,el=(t,s,c)=>{const e=document.createElement(t);e.textContent=s;if(c)e.className=c;return e};
     $('text').replaceChildren(el('span',`Tấm ${p.num}`,'tag'),p.name,el('strong',`${p.size[0]} × ${p.size[1]} mm · dày ${p.size[2]}`),el('small',p.mat||''));
@@ -140,7 +143,7 @@ const hidden=()=>parts.filter(g=>!g.visible).length;
 function count(){const n=hidden();$('eye').textContent=n?`👁 ${n}`:'👁';draw()}
 function find(n){
   const g=parts.find(g=>g.userData.num===n);
-  if(!g){$('info').hidden=false;$('mk').hidden=true;$('text').textContent=`Không có tấm số ${n}.`;return}
+  if(!g){$('info').hidden=false;$('text').textContent=`Không có tấm số ${n}.`;return}
   g.visible=true;count();select(g);
 }
 function side(text,fn,id){const b=document.createElement('button');b.textContent=text;b.onclick=fn;if(id)b.id=id;$('side').append(b)}
@@ -162,37 +165,59 @@ gl.domElement.addEventListener('pointerup',e=>{
   const g=hit?hit.object.parent:null;
   if(hiding){if(g){g.visible=false;select(null);count()}}else select(g);
 });
-let stream;
-const close=()=>{$('modal').hidden=true;stream&&stream.getTracks().forEach(t=>t.stop());stream=null};
+let stream,run=0;
+const stop=()=>{run++;stream&&stream.getTracks().forEach(t=>t.stop());stream=null;$('cam').srcObject=null};
+const close=()=>{$('modal').hidden=true;stop()};
 $('close').onclick=close;
 $('x').onclick=()=>select(null);
-$('mk').onclick=()=>{
-  $('code').textContent='';$('code').hidden=false;$('cam').hidden=true;$('modal').hidden=false;
-  new QRCode($('code'),{text:location.href.split('#')[0]+'#tam='+picked.userData.num,width:220,height:220});
-};
+const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+// cắt phần giữa (z) của ảnh, thu về tối đa w px rồi đọc mã: jsQR trước, ZXing cho các loại mã khác
+function read(src,sw,sh,z,w){
+  const k=Math.min(1,w/(sw*z));canvas.width=Math.round(sw*z*k);canvas.height=Math.round(sh*z*k);
+  ctx.drawImage(src,sw*(1-z)/2,sh*(1-z)/2,sw*z,sh*z,0,0,canvas.width,canvas.height);
+  const q=jsQR(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height);
+  if(q&&q.data)return q.data;
+  try{
+    const bmp=new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
+    return new ZXing.MultiFormatReader().decode(bmp,new Map([[ZXing.DecodeHintType.TRY_HARDER,true]])).getText();
+  }catch(e){return null}
+}
+const done=text=>{close();scanned(text)};
 $('scan').onclick=async()=>{
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}})}
-  catch(e){$('info').hidden=false;$('mk').hidden=true;$('text').textContent='Không mở được camera.';return}
-  const v=$('cam'),c=document.createElement('canvas'),x=c.getContext('2d');
-  $('code').hidden=true;v.hidden=false;$('modal').hidden=false;v.srcObject=stream;await v.play();
-  // bộ đọc của máy (nếu có) bắt tem nhỏ tốt hơn jsQR
-  const native='BarcodeDetector' in window?new BarcodeDetector():null;
+  stop();const my=run,v=$('cam');
+  $('modal').hidden=false;v.hidden=false;$('msg').textContent='Đang mở camera…';
+  const fail=()=>{if(my!==run)return;stop();v.hidden=true;$('msg').textContent='Trình duyệt này không mở được camera trực tiếp. Bấm “Chụp ảnh tem”, hoặc mở link bằng Safari / Chrome.'};
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
+    if(my!==run){s.getTracks().forEach(t=>t.stop());return}
+    stream=s;v.srcObject=s;await v.play();
+  }catch(e){return fail()}
+  setTimeout(()=>{if(my===run&&!v.videoWidth)fail()},3500);
   let turn=0;
-  (async function tick(){
-    if(!stream)return;
+  (function tick(){
+    if(my!==run)return;
     if(v.videoWidth){
-      let text=null;
-      if(native){try{const f=await native.detect(v);text=f[0]&&f[0].rawValue}catch(e){}}
-      if(!text){
-        // xen kẽ cả khung hình và phần giữa phóng to cho tem nhỏ
-        const z=turn++%2?.5:1,w=v.videoWidth*z,h=v.videoHeight*z;
-        c.width=v.videoWidth;c.height=v.videoHeight;x.drawImage(v,(v.videoWidth-w)/2,(v.videoHeight-h)/2,w,h,0,0,c.width,c.height);
-        const r=jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);text=r&&r.data;
-      }
-      if(text){close();scanned(text);return}
+      $('msg').textContent='Đưa mã trên tem vào giữa khung. Không bắt được thì bấm “Chụp ảnh tem”.';
+      const text=read(v,v.videoWidth,v.videoHeight,[1,.6,.35][turn++%3],1000);
+      if(text)return done(text);
     }
-    requestAnimationFrame(tick);
+    setTimeout(tick,150);
   })();
+};
+// ảnh chụp bằng camera của máy: chạy được cả trong trình duyệt của Zalo
+$('shot').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  stop();$('cam').hidden=true;$('msg').textContent='Đang đọc ảnh…';
+  const img=new Image();
+  img.onload=()=>setTimeout(()=>{
+    for(const w of [1200,2000,800])for(const z of [1,.6,.35]){
+      const text=read(img,img.naturalWidth,img.naturalHeight,z,w);
+      if(text){URL.revokeObjectURL(img.src);return done(text)}
+    }
+    $('msg').textContent='Ảnh chưa đọc được mã. Chụp lại gần hơn, đủ sáng và rõ nét.';
+  },50);
+  img.onerror=()=>$('msg').textContent='Không mở được ảnh này.';
+  img.src=URL.createObjectURL(file);
 };
 // tem của phần mềm khác: thử số, rồi tên tấm; không khớp thì hiện nội dung đọc được
 function scanned(text){
@@ -200,7 +225,7 @@ function scanned(text){
   if(m)return find(+m[1]);
   const hit=parts.filter(g=>text.includes(g.userData.name)).sort((a,b)=>b.userData.name.length-a.userData.name.length)[0];
   if(hit)return find(hit.userData.num);
-  $('info').hidden=false;$('mk').hidden=true;$('text').textContent=`Đọc được mã nhưng chưa khớp tấm nào:\n${text.slice(0,200)}`;
+  $('info').hidden=false;$('text').textContent=`Đọc được mã nhưng chưa khớp tấm nào:\n${text.slice(0,200)}`;
 }
 const id=new URLSearchParams(location.search).get('m');
 fetch(id&&/^[\w-]+$/.test(id)?`m/${id}.json`:'model.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(build)
