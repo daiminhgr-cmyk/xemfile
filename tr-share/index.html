@@ -24,13 +24,23 @@ video{width:min(92vw,560px);height:52vh;object-fit:cover;background:#000;border-
 #msg{color:#fff;margin:0 16px;text-align:center;white-space:pre-line}.shot{background:#ffcd00;border-radius:10px;padding:10px 18px;font-weight:700;cursor:pointer}
 
 
-@media(max-width:700px){#info{left:8px;right:104px;width:auto;transform:none}#side button{min-width:52px;padding:5px 8px;font-size:13px}}</style></head><body>
+@media(max-width:700px){#info{left:8px;right:104px;width:auto;transform:none}#side button{min-width:52px;padding:5px 8px;font-size:13px}}#dimCanvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#bottom svg{vertical-align:middle}#bottom #measure,#bottom #eraser{padding:5px 9px;color:#075fc6}
+#bottom #measure.on,#bottom #eraser.on{background:#075fc6;color:white;border-color:#075fc6}
+#dimHelp{align-items:center;bottom:68px;left:50%;transform:translateX(-50%);color:#075fc6;padding-left:12px;font-size:13px}
+#dimHelp button{padding:4px 8px;white-space:nowrap}#clearDims{color:#be371b}
+@media(max-width:580px){#bottom{max-width:99vw;gap:3px;padding:4px;flex-wrap:wrap;justify-content:center;width:max-content}#bottom button,#bottom #measure,#bottom #eraser{font-size:12px;padding:5px}#dimHelp{left:6px;right:81px;transform:none;bottom:65px}#side{max-height:calc(100vh - 180px);overflow:auto}}
+@media(max-width:355px){#bottom{width:98vw}#dimHelp,#side{bottom:96px}}
+</style></head><body><canvas id="dimCanvas" hidden></canvas>
 <header><b id="title">Đang tải…</b><a class="z" id="zalo" target="_blank" rel="noopener" hidden>Zalo</a></header>
 <div class="box" id="search"><input id="q" inputmode="numeric"><button class="on" id="find">Tìm</button><button id="scan">📷 Quét tem</button></div>
 <div class="box" id="side"></div>
 <div class="box" id="info" hidden><button id="x" aria-label="Đóng">✕</button><span id="text"></span></div>
 <div class="box" id="tags" hidden></div>
-<div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood" class="on">Màu 3D</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button></div>
+<div class="box" id="bottom"><button id="pan">✋</button><button id="tagbtn">☰ Tag</button><button id="wood" class="on">Màu 3D</button><button id="xray">Xuyên thấu</button><button id="label" class="on">Nhãn</button><button id="measure" title="Đo khoảng cách 3D" aria-label="Đo khoảng cách 3D" aria-pressed="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 13l8 8M13 3l8 8M7 17L17 7M7 12v5h5M12 7h5v5"/><circle cx="3" cy="13" r="1"/><circle cx="13" cy="3" r="1"/></svg></button>
+<button id="eraser" title="Tẩy kích thước" aria-label="Tẩy kích thước" aria-pressed="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M3 14L14 3q1-1 2 0l5 5q1 1 0 2L10 21H8l-5-5q-1-1 0-2ZM8 9l7 7M9 21h13"/></svg></button></div>
+<div class="box" id="dimHelp" hidden><span id="dimText"></span><button id="clearDims">Xóa hết</button><button id="exitDim" title="Thoát" aria-label="Thoát đo">×</button></div>
+
 <div id="toast" hidden>Chạm vào tấm để ẩn · bấm lại nút để thôi</div>
 <div id="modal" hidden><div id="live"><video id="cam" playsinline muted autoplay></video><i></i></div><canvas id="hit" hidden></canvas><p id="msg"></p>
 <label class="shot">📸 Chụp ảnh tem<input id="shot" type="file" accept="image/*" capture="environment" hidden></label><button id="close">Đóng</button></div>
@@ -43,7 +53,7 @@ const $=id=>document.getElementById(id),V=a=>new THREE.Vector3(...a);
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,1,1e6);
 const gl=new THREE.WebGLRenderer({antialias:true,alpha:true});gl.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(gl.domElement);
 const orbit=new THREE.OrbitControls(cam,gl.domElement);
-const draw=()=>gl.render(scene,cam);
+let refreshDims=()=>{};const draw=()=>{gl.render(scene,cam);refreshDims()};
 const size=()=>{gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(cam.view){cam.view.fullWidth=cam.view.width=innerWidth;cam.view.fullHeight=cam.view.height=innerHeight;cam.updateProjectionMatrix()}draw()};
 addEventListener('resize',size);orbit.addEventListener('change',draw);size();
 let parts=[],picked=null,hiding=false,HOME=[-1,.6,1.2],FRONT=[0,0,1];
@@ -77,7 +87,7 @@ function build(d){
       geo.setAttribute('uv',new THREE.Float32BufferAttribute(q.u,2));
       const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
       m.userData={color:d.mats[q.m].c,tex:tex[q.m],band:q.b};g.add(m);
-      const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,20),new THREE.LineBasicMaterial({color:0x333333}));g.add(e);
+      const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,20),new THREE.LineBasicMaterial({color:0x333333}));e.userData.dimEdge=true;g.add(e);
       if(q.t)for(const o of [m,e]){o.userData.t=q.t;tagged.push(o)}
       all.expandByObject(m);return m;
     });
@@ -175,6 +185,7 @@ const hidden=()=>parts.filter(g=>!g.visible).length;
 function count(){const n=hidden();$('eye').innerHTML=EYE+'</svg>'+(n?' '+n:'');draw()}
 let autoXray=false;
 function find(n){
+  if(tool)setTool('');
   const g=parts.find(g=>g.userData.num===n);
   if(!g){$('info').hidden=false;$('text').textContent=`Không có tấm số ${n}.`;return}
   $('q').blur();scrollTo(0,0);
@@ -188,7 +199,7 @@ function side(text,fn,id){const b=document.createElement('button');b.textContent
 const DIRS={'3D':()=>HOME,'Trước':()=>FRONT,'Trên':()=>[FRONT[0]*.001,1,FRONT[2]*.001],
   'Trái':()=>[-FRONT[2],0,FRONT[0]],'Phải':()=>[FRONT[2],0,-FRONT[0]],'Sau':()=>[-FRONT[0],0,-FRONT[2]]};
 for(const [t,d] of Object.entries(DIRS))side(t,()=>view(d()));
-side('',()=>{hiding=!hiding;toggle('hide',hiding);$('toast').hidden=!hiding},'hide');
+side('',()=>{if(tool)setTool('');hiding=!hiding;toggle('hide',hiding);$('toast').hidden=!hiding},'hide');
 side('',()=>{parts.forEach(g=>g.visible=true);$('tags').reset&&$('tags').reset();count()},'eye');
 $('hide').innerHTML=EYE+'<path d="M3 3l18 18"/></svg>';$('hide').title='Ẩn tấm';$('eye').innerHTML=EYE+'</svg>';$('eye').title='Hiện lại';
 // mức zoom: 0 tắt, 1 xa, 2 vừa, 3 gần (số là phần khoảng cách toàn cảnh còn giữ lại)
@@ -204,9 +215,158 @@ $('pan').onclick=()=>{const on=!$('pan').classList.contains('on');toggle('pan',o
 $('tagbtn').onclick=()=>$('tags').hidden=!$('tags').hidden;
 $('find').onclick=()=>find(+$('q').value);$('q').onkeydown=e=>{if(e.key==='Enter')find(+$('q').value)};
 let down;
-gl.domElement.addEventListener('pointerdown',e=>(anim++,down=[e.clientX,e.clientY]));
+const dimCanvas=$('dimCanvas'),pen=dimCanvas.getContext('2d'),dims=[];
+let tool='',origin=null,hover=null,hot=null,hitAreas=[],frame=0;
+const fmtDim=d=>d.toLocaleString('vi-VN',{maximumFractionDigits:1,useGrouping:false})+' mm';
+function projectDim(p){
+ const v=p.clone().project(cam);
+ return v.z>=-1&&v.z<=1?{x:(v.x+1)*innerWidth/2,y:(1-v.y)*innerHeight/2}:null
+}
+function snapPoint(e){
+ const x=e.clientX,y=e.clientY,r=e.pointerType==='touch'?17:10;
+ const ray=new THREE.Raycaster(),meshes=[],edges=[];
+ for(const g of parts)if(g.visible){
+  for(const m of g.userData.meshes)if(m.visible)meshes.push(m);
+  for(const l of g.children)if(l.visible&&l.userData.dimEdge)edges.push(l)
+ }
+ const aim=(x,y)=>ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},cam);
+ aim(x,y);
+ const face=ray.intersectObjects(meshes,false)[0];
+ const mmPixel=2*Math.tan(cam.fov*Math.PI/360)/innerHeight;
+ ray.params.Line.threshold=r*mmPixel*(face?face.distance:cam.position.distanceTo(orbit.target)*1.5);
+ const candidates=[];
+ for(const h of ray.intersectObjects(edges,false)){
+  if(face&&h.distance>face.distance+ray.params.Line.threshold*2)break;
+  const attr=h.object.geometry.attributes.position;
+  const point=i=>new THREE.Vector3().fromBufferAttribute(attr,i).applyMatrix4(h.object.matrixWorld);
+  const a=point(h.index),b=point(h.index+1);
+  for(const [p,kind] of [[a,0],[b,0],[a.clone().lerp(b,.5),1],[h.point,2]]){
+   const q=projectDim(p);if(!q)continue;
+   const d=Math.hypot(q.x-x,q.y-y);
+   if(d<=r)candidates.push({p,q,kind,score:d+kind*r*.45})
+  }
+ }
+ candidates.sort((a,b)=>a.score-b.score);
+ for(const c of candidates.slice(0,16)){
+  aim(c.q.x,c.q.y);
+  const cover=ray.intersectObjects(meshes,false)[0];
+  if(!cover||cover.distance+.15>=cam.position.distanceTo(c.p))return {p:c.p,label:['Đỉnh','Trung điểm','Cạnh'][c.kind]}
+ }
+ return face?{p:face.point,label:'Mặt'}:null
+}
+function dimLine(a,b){
+ pen.beginPath();pen.moveTo(a.x,a.y);pen.lineTo(b.x,b.y);pen.stroke()
+}
+function dimDot(p){
+ if(!p)return;
+ pen.beginPath();pen.arc(p.x,p.y,4.5,0,Math.PI*2);pen.fillStyle='#075fc6';pen.fill();pen.strokeStyle='white';pen.stroke()
+}
+function drawDim(item,ghost=false){
+ const a=projectDim(item.a),b=projectDim(item.b);if(!a||!b)return;
+ const len=Math.hypot(b.x-a.x,b.y-a.y),ux=len?(b.x-a.x)/len:1,uy=len?(b.y-a.y)/len:0;
+ const offset=ghost?0:item.offset,shift=(p,m)=>({x:p.x-uy*m,y:p.y+ux*m});
+ const s=shift(a,offset),t=shift(b,offset),x=(s.x+t.x)/2,y=(s.y+t.y)/2;
+ const color=item===hot?'#d43d24':'#075fc6';
+ pen.save();pen.lineWidth=1.6;pen.strokeStyle=color;
+ if(!ghost){
+  pen.lineWidth=1;dimLine(a,shift(a,offset+Math.sign(offset)*5));dimLine(b,shift(b,offset+Math.sign(offset)*5));pen.lineWidth=1.6
+ }else pen.setLineDash([5,3]);
+ dimLine(s,t);pen.setLineDash([]);
+ for(const p of [s,t])dimLine({x:p.x-4,y:p.y+4},{x:p.x+4,y:p.y-4});
+ const label=fmtDim(item.a.distanceTo(item.b));pen.font='600 14px "Segoe UI",sans-serif';
+ const w=pen.measureText(label).width+14;
+ pen.fillStyle='white';pen.fillRect(x-w/2,y-11,w,22);pen.strokeRect(x-w/2,y-11,w,22);
+ pen.textAlign='center';pen.textBaseline='middle';pen.fillStyle=color;pen.fillText(label,x,y);
+ pen.restore();
+ if(!ghost)hitAreas.push({item,s,t,x,y,w,ux,uy,a,b})
+}
+function paintDims(){
+ const scale=Math.min(devicePixelRatio,2);
+ if(!dims.length&&!tool&&!hitAreas.length){dimCanvas.hidden=true;return}
+ dimCanvas.hidden=false;
+ if(dimCanvas.width!==Math.round(innerWidth*scale)||dimCanvas.height!==Math.round(innerHeight*scale)){
+  dimCanvas.width=Math.round(innerWidth*scale);dimCanvas.height=Math.round(innerHeight*scale)
+ }
+ pen.setTransform(scale,0,0,scale,0,0);pen.clearRect(0,0,innerWidth,innerHeight);hitAreas=[];
+ for(const item of dims)drawDim(item);
+ if(origin&&hover)drawDim({a:origin,b:hover.p},true);
+ if(origin)dimDot(projectDim(origin));if(hover)dimDot(projectDim(hover.p))
+}
+function dimHit(e,labelOnly=false){
+ const x=e.clientX,y=e.clientY;
+ for(let i=hitAreas.length-1;i>=0;i--){
+  const h=hitAreas[i],{s,t}=h;
+  if(Math.abs(x-h.x)<h.w/2+4&&Math.abs(y-h.y)<15)return h;
+  if(labelOnly)continue;
+  const dx=t.x-s.x,dy=t.y-s.y,k=Math.max(0,Math.min(1,((x-s.x)*dx+(y-s.y)*dy)/(dx*dx+dy*dy||1)));
+  if(Math.hypot(s.x+k*dx-x,s.y+k*dy-y)<10)return h
+ }
+}
+function hintDim(){
+ $('dimHelp').hidden=!tool;
+ $('clearDims').hidden=tool!=='eraser'||!dims.length;
+ $('dimText').textContent=tool==='eraser'?(dims.length?'Chạm số hoặc đường đo để xóa':'Chưa có kích thước'):
+ (origin?'Chọn điểm cuối':dims.length?'Đo tiếp hoặc kéo số để dời đường đo':'Chọn điểm đầu')+(hover?' · '+hover.label:'')
+}
+function setTool(k){
+ tool=k;origin=hover=hot=null;cancelAnimationFrame(frame);frame=0;
+ for(const id of ['measure','eraser']){toggle(id,k===id);$(id).setAttribute('aria-pressed',String(k===id))}
+ if(k){anim++;hiding=false;toggle('hide',false);$('toast').hidden=true;if(picked)select(null);$('info').hidden=true}
+ gl.domElement.style.cursor=k==='measure'?'crosshair':k?'pointer':'';
+ hintDim();paintDims()
+}
+for(const k of ['measure','eraser'])$(k).onclick=()=>setTool(tool===k?'':k);
+$('clearDims').onclick=()=>{if(confirm('Xóa tất cả kích thước đang xem?')){dims.length=0;setTool('')}};
+$('exitDim').onclick=()=>setTool('');
+addEventListener('keydown',e=>{if(e.key==='Escape'&&tool){if(origin)setTool('measure');else setTool('')}});
+function dimClick(e){
+ if(tool==='eraser'){
+  const h=dimHit(e);if(h)dims.splice(dims.indexOf(h.item),1);
+  hot=null
+ }else{
+  hover=snapPoint(e);
+  if(!hover)return;
+  if(!origin)origin=hover.p;
+  else if(origin.distanceTo(hover.p)>.05){
+   dims.push({a:origin,b:hover.p,offset:-34});origin=hover=null
+  }
+ }
+ hintDim();paintDims()
+}
+let movingDim=null;
+gl.domElement.addEventListener('pointerdown',e=>{
+ if(tool!=='measure'||origin||e.button!==0)return;
+ const h=dimHit(e,true);if(!h)return;
+ e.stopImmediatePropagation();gl.domElement.setPointerCapture(e.pointerId);
+ movingDim={...h,id:e.pointerId};down=null
+},true);
+gl.domElement.addEventListener('pointermove',e=>{
+ if(movingDim&&movingDim.id===e.pointerId){
+  e.stopImmediatePropagation();
+  const {item,a,ux,uy}=movingDim;
+  item.offset=(e.clientY-a.y)*ux-(e.clientX-a.x)*uy;paintDims();return
+ }
+ if(!tool||e.buttons||e.pointerType==='touch')return;
+ cancelAnimationFrame(frame);
+ frame=requestAnimationFrame(()=>{
+  if(tool==='measure')hover=dimHit(e,true)&&!origin?null:snapPoint(e);
+  if(tool==='eraser')hot=dimHit(e)?.item;
+  hintDim();paintDims()
+ })
+},true);
+for(const evt of ['pointerup','pointercancel'])gl.domElement.addEventListener(evt,e=>{
+ if(movingDim?.id===e.pointerId){movingDim=null;e.stopImmediatePropagation()}
+ if(evt==='pointercancel')down=null
+},true);
+gl.domElement.addEventListener('pointerleave',()=>{if(tool){cancelAnimationFrame(frame);hover=hot=null;paintDims();hintDim()}});
+orbit.addEventListener('change',()=>{if(tool){hover=hot=null;paintDims()}});
+
+refreshDims=paintDims;
+gl.domElement.addEventListener('pointerdown',e=>{anim++;cancelAnimationFrame(frame);down=e.isPrimary&&e.button===0?[e.clientX,e.clientY,e.pointerId]:null});
 gl.domElement.addEventListener('pointerup',e=>{
-  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
+  const start=down;down=null;
+  if(!start||start[2]!==e.pointerId||Math.hypot(e.clientX-start[0],e.clientY-start[1])>6)return;
+  if(tool){dimClick(e);return}
   const ray=new THREE.Raycaster();ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
   const hit=ray.intersectObjects(parts.filter(g=>g.visible).flatMap(g=>g.userData.meshes).filter(m=>m.visible))[0];
   const g=hit?hit.object.parent:null;
